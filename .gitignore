@@ -1,0 +1,11 @@
+node_modules
+dist
+cache
+artifacts
+typechain-types
+data
+.env
+public/mint.js
+deployments/*.json
+!deployments/.gitkeep
+.DS_Store

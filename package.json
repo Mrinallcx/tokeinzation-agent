@@ -1,0 +1,34 @@
+{
+  "name": "tokenization-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ChatGPT tokenization plugin: form → metadata → wallet-signed NFT mint",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "compile": "hardhat compile",
+    "deploy:local": "hardhat run scripts/deploy.cjs --network localhost",
+    "deploy:sepolia": "hardhat run scripts/deploy.cjs --network sepolia",
+    "node": "hardhat node"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.24.3",
+    "dotenv": "^16.6.1",
+    "viem": "^2.41.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/contracts": "^5.4.0",
+    "@types/node": "^24.10.1",
+    "esbuild": "^0.27.0",
+    "hardhat": "^2.22.18",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

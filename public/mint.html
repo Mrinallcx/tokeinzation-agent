@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign mint</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="top">
+        <div>
+          <p class="eyebrow">Wallet signature</p>
+          <h1 id="asset-name">Loading…</h1>
+        </div>
+      </header>
+
+      <section class="card">
+        <p class="note">This page asks your wallet to mint the NFT to your address. Approve or reject in MetaMask. This site cannot sign for you.</p>
+        <dl class="meta">
+          <div><dt>Network</dt><dd id="network"></dd></div>
+          <div><dt>Contract</dt><dd id="contract" class="mono"></dd></div>
+          <div><dt>Token URI</dt><dd id="token-uri" class="mono"></dd></div>
+          <div><dt>Your wallet</dt><dd id="wallet" class="mono">Not connected</dd></div>
+        </dl>
+        <dl class="meta" id="attrs" style="margin-top: 16px"></dl>
+        <p class="status" id="status" hidden></p>
+        <div class="actions">
+          <button type="button" class="btn btn-ghost" id="connect">Connect wallet</button>
+          <button type="button" class="btn btn-primary" id="mint" disabled>Mint NFT</button>
+        </div>
+        <p class="note"><a id="explorer" hidden href="#">View transaction</a></p>
+      </section>
+    </main>
+    <script src="/mint.js"></script>
+  </body>
+</html>

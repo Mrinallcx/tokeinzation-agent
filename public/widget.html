@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tokenize</title>
+    <style>
+      :root {
+        color: #1c1915;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+      html, body { margin: 0; background: transparent; }
+      body { padding: 8px; }
+      main {
+        background: #fffdf8;
+        border: 1px solid #ddd6cb;
+        border-radius: 16px;
+        padding: 16px;
+      }
+      h2 { margin: 0 0 8px; font-size: 1.05rem; }
+      p { margin: 0 0 12px; color: #6b645b; font-size: 0.9rem; }
+      .choices, .form { display: grid; gap: 8px; }
+      .choice, button {
+        font: inherit;
+        border-radius: 12px;
+        cursor: pointer;
+      }
+      .choice {
+        text-align: left;
+        border: 1px solid #ddd6cb;
+        background: #fff;
+        padding: 10px;
+      }
+      .choice[aria-pressed="true"] { border-color: #0f6b57; box-shadow: 0 0 0 1px #0f6b57; }
+      label { display: grid; gap: 4px; font-size: 0.78rem; color: #6b645b; }
+      input, textarea {
+        border: 1px solid #ddd6cb;
+        border-radius: 10px;
+        padding: 8px 10px;
+        font: inherit;
+        color: #1c1915;
+      }
+      textarea { min-height: 64px; }
+      .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+      .primary {
+        background: #1c1915;
+        color: #fffdf8;
+        border: 0;
+        padding: 8px 12px;
+        border-radius: 999px;
+      }
+      .ghost {
+        background: transparent;
+        border: 1px solid #ddd6cb;
+        padding: 8px 12px;
+      }
+      dl { margin: 0; display: grid; gap: 6px; }
+      div.row { display: grid; grid-template-columns: 110px 1fr; gap: 8px; font-size: 0.88rem; }
+      dt { color: #6b645b; }
+      dd { margin: 0; overflow-wrap: anywhere; }
+      .status { font-size: 0.85rem; color: #0f6b57; }
+      .error { color: #8a3b12; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h2 id="title">Tokenize an asset</h2>
+      <p id="copy">Choose a type, fill the form, then sign the mint in your wallet.</p>
+      <div id="root"></div>
+    </main>
+    <script type="module">
+      const root = document.querySelector("#root");
+      const title = document.querySelector("#title");
+      const copy = document.querySelector("#copy");
+
+      let rpcId = 0;
+      const pending = new Map();
+      let state = {
+        assetTypes: [],
+        selectedType: null,
+        fields: [],
+        tokenization: null,
+        mintUrl: null,
+        chain: null,
+      };
+
+      const rpcNotify = (method, params) => {
+        window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*");
+      };
+
+      const rpcRequest = (method, params) =>
+        new Promise((resolve, reject) => {
+          const id = ++rpcId;
+          pending.set(id, { resolve, reject });
+          window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
+        });
+
+      window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
+        const message = event.data;
+        if (!message || message.jsonrpc !== "2.0") return;
+        if (typeof message.id === "number") {
+          const waiter = pending.get(message.id);
+          if (!waiter) return;
+          pending.delete(message.id);
+          message.error ? waiter.reject(message.error) : waiter.resolve(message.result);
+          return;
+        }
+        if (message.method === "ui/notifications/tool-result") {
+          applyToolResult(message.params);
+        }
+        if (message.method === "ui/notifications/tool-input") {
+          render();
+        }
+      });
+
+      const applyStructured = (data) => {
+        if (!data) return;
+        state = { ...state, ...data };
+        render();
+      };
+
+      const applyToolResult = (result) => {
+        const structured = result?.structuredContent ?? result?.result?.structuredContent;
+        applyStructured(structured);
+      };
+
+      const callTool = async (name, args) => {
+        const response = await rpcRequest("tools/call", { name, arguments: args });
+        applyToolResult(response);
+        return response;
+      };
+
+      const openMint = async (url) => {
+        if (window.openai?.openExternal) {
+          await window.openai.openExternal({ href: url });
+          return;
+        }
+        window.open(url, "_blank", "noopener,noreferrer");
+      };
+
+      const escapeHtml = (value) =>
+        String(value ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+
+      function render() {
+        const tokenization = state.tokenization;
+        if (tokenization?.status === "minted") {
+          title.textContent = "Mint confirmed";
+          copy.textContent = `${tokenization.metadata.name} is now token #${tokenization.tokenId ?? "—"}.`;
+          root.innerHTML = `<dl>
+            <div class="row"><dt>Owner</dt><dd>${escapeHtml(tokenization.owner)}</dd></div>
+            <div class="row"><dt>Tx</dt><dd>${escapeHtml(tokenization.txHash)}</dd></div>
+          </dl>`;
+          return;
+        }
+
+        if (tokenization) {
+          title.textContent = "Ready to mint";
+          copy.textContent = "Open your wallet. Approve to create the NFT, or reject to cancel.";
+          const attrs = (tokenization.metadata.attributes || [])
+            .map((attr) => `<div class="row"><dt>${escapeHtml(attr.trait_type)}</dt><dd>${escapeHtml(attr.value)}</dd></div>`)
+            .join("");
+          root.innerHTML = `<dl>
+            <div class="row"><dt>Name</dt><dd>${escapeHtml(tokenization.metadata.name)}</dd></div>
+            ${attrs}
+            <div class="row"><dt>Network</dt><dd>${escapeHtml(state.chain?.chainName ?? "Sepolia")}</dd></div>
+          </dl>
+          <div class="actions">
+            <button class="primary" id="open-mint" type="button">Open wallet mint</button>
+          </div>
+          <p class="status">This app never asks for a seed phrase or private key.</p>`;
+          root.querySelector("#open-mint")?.addEventListener("click", () => openMint(tokenization.mintUrl));
+          return;
+        }
+
+        const selected = state.assetTypes.find((type) => type.id === state.selectedType);
+        if (!selected) {
+          title.textContent = "Tokenize an asset";
+          copy.textContent = "Choose the asset type. The form changes with your choice.";
+          root.innerHTML = `<div class="choices">${state.assetTypes
+            .map(
+              (type) =>
+                `<button type="button" class="choice" data-id="${type.id}" aria-pressed="false"><strong>${escapeHtml(type.name)}</strong><div>${escapeHtml(type.summary || type.description)}</div></button>`
+            )
+            .join("")}</div>`;
+          root.querySelectorAll(".choice").forEach((btn) => {
+            btn.addEventListener("click", async () => {
+              await callTool("start_tokenization", { assetType: btn.dataset.id });
+            });
+          });
+          return;
+        }
+
+        title.textContent = `${selected.name} details`;
+        copy.textContent = "These answers become the NFT metadata.";
+        const fields = state.fields
+          .map((field) => {
+            const control =
+              field.type === "textarea"
+                ? `<textarea name="${field.id}" placeholder="${escapeHtml(field.placeholder)}"></textarea>`
+                : `<input name="${field.id}" placeholder="${escapeHtml(field.placeholder)}">`;
+            return `<label>${escapeHtml(field.label)}${control}</label>`;
+          })
+          .join("");
+        root.innerHTML = `<form class="form">${fields}<div class="actions"><button class="primary" type="submit">Create mint request</button></div></form><p class="error" id="err" hidden></p>`;
+        root.querySelector("form").addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const err = root.querySelector("#err");
+          const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+          try {
+            await callTool("submit_tokenization", { assetType: selected.id, fields: data });
+          } catch (error) {
+            err.hidden = false;
+            err.textContent = error?.message || "Could not submit the form.";
+          }
+        });
+      }
+
+      const initializeBridge = async () => {
+        try {
+          await rpcRequest("ui/initialize", {
+            appInfo: { name: "tokenize-widget", version: "0.1.0" },
+            appCapabilities: {},
+            protocolVersion: "2026-01-26",
+          });
+          rpcNotify("ui/notifications/initialized", {});
+        } catch (error) {
+          console.warn("MCP Apps bridge init failed", error);
+        }
+      };
+
+      await initializeBridge();
+      if (window.openai?.toolOutput) applyStructured(window.openai.toolOutput);
+      render();
+    </script>
+  </body>
+</html>
